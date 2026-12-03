@@ -83,6 +83,10 @@ However, as soon as you download or enable any Creation in-game, Starfield creat
 
 ## Step-by-Step Setup Guide
 
+```bash
+git clone https://github.com/wildgatto/starfield-nexus-dlc-fix ~/src/starfield-nexus-dlc-fix
+```
+
 ### Step 1: Patch Nexus Launcher (`0.5.1-1`) to validate & install the DLCs
 
 > Back up `/opt/nexus-launcher/resources/app.asar` before modifying it.
@@ -94,7 +98,7 @@ mkdir -p ~/src/nexus-app-unpacked
 npx @electron/asar extract /opt/nexus-launcher/resources/app.asar ~/src/nexus-app-unpacked
 
 cd ~/src/nexus-app-unpacked
-patch -p1 < /path/to/starfield-nexus-dlc-fix/patches/nexus-launcher-0.5.1-game-content.patch
+patch -p1 < ~/src/starfield-nexus-dlc-fix/patches/nexus-launcher-0.5.1-game-content.patch
 
 npx @electron/asar pack ~/src/nexus-app-unpacked ~/src/app.asar.patched
 sudo cp ~/src/app.asar.patched /opt/nexus-launcher/resources/app.asar
@@ -107,6 +111,7 @@ Restart Nexus Launcher and install/validate *Constellation*, *Shattered Space*, 
 #### Option A: Use the prebuilt artifact
 
 ```bash
+cd ~/src/starfield-nexus-dlc-fix
 chmod +x scripts/install-xgameruntime.sh
 ./scripts/install-xgameruntime.sh 5175d08fcae56c8c
 ```
@@ -124,7 +129,7 @@ Requirements: `cmake`, `ninja`, `mingw-w64-gcc`, `widl` (Wine IDL compiler).
    git clone https://github.com/domsvoboda/nexus-xgameruntime ~/src/nexus-xgameruntime
    cd ~/src/nexus-xgameruntime
    git checkout 4443d11
-   git apply /path/to/starfield-nexus-dlc-fix/patches/nexus-xgameruntime-starfield-dlc.patch
+   git apply ~/src/starfield-nexus-dlc-fix/patches/nexus-xgameruntime-starfield-dlc.patch
    ```
 2. Provide the pinned Wine `11.0` (`db11d0f`) `libs/xml2` source verified by `cmake/xml2.lock.json`:
    ```bash
