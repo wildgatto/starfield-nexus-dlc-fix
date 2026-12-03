@@ -1,5 +1,7 @@
 # Starfield (Xbox / Microsoft Store) DLC Fix for Nexus Launcher on Linux
 
+> **Disclaimer:** This is an **unofficial personal workaround** created solely to get *Starfield* DLCs working on my own system. It is **not** affiliated with, endorsed by, or part of Nexus Launcher, `nexus-xgameruntime`, Wine, Bethesda, or Xbox, and is provided **as-is with no support or warranty**. Use at your own risk and back up your saves and `app.asar` before making changes.
+
 Fixes DLC installation, validation, mounting, and startup loading for Microsoft Store *Starfield: Premium Edition* (`9NCJSXWZTP88`) in Nexus Launcher on Linux, enabling:
 
 - **Constellation Skin Pack** (`9P90BH1ZH2R9` -> `Constellation.esm`)
