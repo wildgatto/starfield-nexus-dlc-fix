@@ -1,0 +1,333 @@
+diff --git a/src/System/Package/Content.h b/src/System/Package/Content.h
+index d583a07..a6d2808 100644
+--- a/src/System/Package/Content.h
++++ b/src/System/Package/Content.h
+@@ -449,20 +449,30 @@ static BOOL content_layout_files( const WCHAR *root, xmlNodePtr node, UINT depth
+             }
+             else
+                 return FALSE;
++            {
++                size_t slen = strlen( suffix );
++                if ( slen >= 4 && !_stricmp( suffix + slen - 4, ".xvd" ) ) continue;
++            }
+             if ( !MultiByteToWideChar( CP_UTF8, MB_ERR_INVALID_CHARS, location, -1, relative, MAX_PATH ) ) return FALSE;
+             for ( part = relative; *part; ++part )
+                 if ( *part == '/' ) *part = '\\';
+             if ( prefix[0] )
+             {
+-                WCHAR literal[MAX_PATH];
++                WCHAR literal[MAX_PATH], fallback_rel[MAX_PATH];
++                wcscpy( fallback_rel, relative );
+                 if ( !MultiByteToWideChar( CP_UTF8, MB_ERR_INVALID_CHARS, prefix, -1, literal, MAX_PATH ) ) return FALSE;
+                 for ( part = literal; *part; ++part )
+                     if ( *part == '/' ) *part = '\\';
+                 if ( relative[0] && wcslen( relative ) + wcslen( literal ) + 2 > MAX_PATH ) return FALSE;
+                 if ( relative[0] ) wcscat( relative, L"\\" );
+                 wcscat( relative, literal );
++                if ( !content_directory( root, relative, directory ) )
++                {
++                    if ( coordinate != CONTENT_LAYOUT_DESTINATION || !content_directory( root, fallback_rel, directory ) )
++                        return FALSE;
++                }
+             }
+-            if ( !content_directory( root, relative, directory ) ) return FALSE;
++            else if ( !content_directory( root, relative, directory ) ) return FALSE;
+             if ( !MultiByteToWideChar( CP_UTF8, MB_ERR_INVALID_CHARS, suffix, -1, leaf, MAX_PATH ) ) return FALSE;
+             for ( part = leaf; *part; ++part )
+                 if ( *part == '/' ) *part = '\\';
+@@ -780,11 +790,39 @@ static BOOL content_matches( const struct content_snapshot *snapshot, const stru
+     return FALSE;
+ }
+ 
++#include <unordered_set>
++#include <unordered_map>
++#include <memory>
++#include <string>
++
++static const char *content_intern( const char *text )
++{
++    static SRWLOCK lock = SRWLOCK_INIT;
++    static std::unordered_set<std::string> pool;
++    if ( !text ) return NULL;
++    AcquireSRWLockExclusive( &lock );
++    const char *ptr = pool.emplace( text ).first->c_str();
++    ReleaseSRWLockExclusive( &lock );
++    return ptr;
++}
++
++static const XPackageDetails *content_intern_details( const XPackageDetails &value )
++{
++    static SRWLOCK lock = SRWLOCK_INIT;
++    static std::unordered_map<std::string, std::unique_ptr<XPackageDetails>> pool;
++    AcquireSRWLockExclusive( &lock );
++    auto &slot = pool[value.packageIdentifier ? value.packageIdentifier : ""];
++    if ( !slot ) slot = std::make_unique<XPackageDetails>();
++    *slot = value;
++    const XPackageDetails *ptr = slot.get();
++    ReleaseSRWLockExclusive( &lock );
++    return ptr;
++}
++
+ static HRESULT enumerate_content_packages( XPackageEnumerationScope scope, void *context,
+                                            XPackageEnumerationCallback *callback )
+ {
+     struct content_snapshot *snapshot;
+-    XPackageDetails details;
+     UINT i, count = 0, index = 0;
+     HRESULT hr;
+     if ( !( snapshot =
+@@ -805,17 +843,18 @@ static HRESULT enumerate_content_packages( XPackageEnumerationScope scope, void
+         {
+             const struct content_package *package = &snapshot->packages[i];
+             if ( !content_matches( snapshot, package, scope ) ) continue;
+-            memset( &details, 0, sizeof( details ) );
+-            details.packageIdentifier = package->identifier;
++            XPackageDetails details{};
++            details.packageIdentifier = content_intern( package->identifier );
+             details.version = package->version;
+             details.kind = XPackageKind::Content;
+-            details.displayName = package->display;
+-            details.description = package->description;
+-            details.publisher = package->publisher;
+-            details.storeId = package->store;
++            details.displayName = content_intern( package->display );
++            details.description = content_intern( package->description );
++            details.publisher = content_intern( package->publisher );
++            details.storeId = content_intern( package->store );
+             details.index = index++;
+             details.count = count;
+-            if ( !callback( context, &details ) ) break;
++            const XPackageDetails *persisted = content_intern_details( details );
++            if ( !callback( context, persisted ) ) break;
+         }
+     }
+     free( snapshot );
+diff --git a/src/System/Package/Mount.h b/src/System/Package/Mount.h
+index e0fe676..7606500 100644
+--- a/src/System/Package/Mount.h
++++ b/src/System/Package/Mount.h
+@@ -255,11 +255,21 @@ static HRESULT package_mount_collect( const WCHAR *root, xmlNodePtr node, UINT d
+                     source_relative += L'\\';
+                 source_relative += include_directory;
+             }
++            {
++                size_t plen = strlen( pattern );
++                if ( plen >= 4 && !_stricmp( pattern + plen - 4, ".xvd" ) )
++                    continue;
++            }
+             WCHAR wide_pattern[MAX_PATH];
+             if ( !*pattern || strchr( pattern, '%' ) ||
+-                 !MultiByteToWideChar( CP_UTF8, MB_ERR_INVALID_CHARS, pattern, -1, wide_pattern, MAX_PATH ) ||
+-                 !package_mount_directory( root, source_relative, directory ) )
++                 !MultiByteToWideChar( CP_UTF8, MB_ERR_INVALID_CHARS, pattern, -1, wide_pattern, MAX_PATH ) )
+                 return E_INVALIDARG;
++            if ( !package_mount_directory( root, source_relative, directory ) )
++            {
++                if ( coordinate != CONTENT_LAYOUT_DESTINATION || include_directory.empty() ||
++                     !package_mount_directory( root, destination_relative, directory ) )
++                    return E_INVALIDARG;
++            }
+             std::wstring search = directory + L"\\" + wide_pattern;
+             if ( search.size() >= MAX_PATH )
+                 return E_INVALIDARG;
+@@ -480,6 +490,150 @@ static HRESULT package_mount_make_directory( const std::wstring &root, const std
+     return S_OK;
+ }
+ 
++struct package_mount_mutex
++{
++    HANDLE handle = NULL;
++    BOOL locked = FALSE;
++    explicit package_mount_mutex( const char *identifier )
++    {
++        WCHAR name[96];
++        swprintf( name, sizeof( name ) / sizeof( name[0] ), L"Local\\XodusDlcCache-%hs", identifier );
++        handle = CreateMutexW( NULL, FALSE, name );
++        if ( handle )
++        {
++            DWORD wait = WaitForSingleObject( handle, INFINITE );
++            locked = ( wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED );
++        }
++    }
++    ~package_mount_mutex()
++    {
++        if ( locked && handle )
++            ReleaseMutex( handle );
++        if ( handle )
++            CloseHandle( handle );
++    }
++};
++
++static BOOL package_mount_ensure_real_directory( const std::wstring &path )
++{
++    if ( path.size() >= MAX_PATH )
++        return FALSE;
++    if ( !CreateDirectoryW( path.c_str(), NULL ) && GetLastError() != ERROR_ALREADY_EXISTS )
++        return FALSE;
++    DWORD attributes = GetFileAttributesW( path.c_str() );
++    return attributes != INVALID_FILE_ATTRIBUTES &&
++           ( attributes & FILE_ATTRIBUTE_DIRECTORY ) &&
++           !( attributes & FILE_ATTRIBUTE_REPARSE_POINT );
++}
++
++static BOOL package_mount_cache_directory( const WCHAR *mount_root, const char *identifier, std::wstring &out )
++{
++    out.clear();
++    if ( !mount_root || !*mount_root || !identifier || !*identifier )
++        return FALSE;
++    std::wstring parent( mount_root );
++    while ( parent.size() > 3 && ( parent.back() == L'\\' || parent.back() == L'/' ) )
++        parent.pop_back();
++    SIZE_T slash = parent.find_last_of( L"\\/" );
++    if ( slash == std::wstring::npos || slash == 0 )
++        return FALSE;
++    parent.resize( slash );
++    std::wstring cache_root = parent + L"\\.xodus-dlc-cache";
++    if ( !package_mount_ensure_real_directory( cache_root ) )
++        return FALSE;
++    WCHAR wide_id[48];
++    if ( !MultiByteToWideChar( CP_UTF8, MB_ERR_INVALID_CHARS, identifier, -1, wide_id, 48 ) )
++        return FALSE;
++    std::wstring pkg_dir = cache_root + L"\\" + wide_id;
++    if ( !package_mount_ensure_real_directory( pkg_dir ) )
++        return FALSE;
++    out = std::move( pkg_dir );
++    return TRUE;
++}
++
++static BOOL package_mount_file_matches( const WCHAR *path, UINT64 expected_bytes, const FILETIME &expected_mtime )
++{
++    WIN32_FILE_ATTRIBUTE_DATA data{};
++    if ( !GetFileAttributesExW( path, GetFileExInfoStandard, &data ) )
++        return FALSE;
++    if ( data.dwFileAttributes & ( FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT ) )
++        return FALSE;
++    UINT64 size = ( ( UINT64 )data.nFileSizeHigh << 32 ) | data.nFileSizeLow;
++    return size == expected_bytes &&
++           data.ftLastWriteTime.dwLowDateTime == expected_mtime.dwLowDateTime &&
++           data.ftLastWriteTime.dwHighDateTime == expected_mtime.dwHighDateTime;
++}
++
++static HRESULT package_mount_stage_file( const std::wstring &cache_pkg_dir, const package_mount_file &file,
++                                         const std::wstring &target )
++{
++    WIN32_FILE_ATTRIBUTE_DATA src_data{};
++    if ( !GetFileAttributesExW( file.source.c_str(), GetFileExInfoStandard, &src_data ) )
++        return HRESULT_FROM_WIN32( GetLastError() );
++    if ( src_data.dwFileAttributes & ( FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT ) )
++        return E_ACCESSDENIED;
++    if ( !cache_pkg_dir.empty() )
++    {
++        std::wstring cache_target = cache_pkg_dir + L"\\" + file.destination;
++        if ( cache_target.size() + 32 < MAX_PATH )
++        {
++            BOOL cache_ready = package_mount_file_matches( cache_target.c_str(), file.bytes, src_data.ftLastWriteTime );
++            if ( !cache_ready )
++            {
++                HRESULT hr = S_OK;
++                SIZE_T sep = file.destination.rfind( L'\\' );
++                if ( sep != std::wstring::npos )
++                    hr = package_mount_make_directory( cache_pkg_dir, file.destination.substr( 0, sep ) );
++                if ( SUCCEEDED( hr ) )
++                {
++                    WCHAR suffix[32];
++                    swprintf( suffix, sizeof( suffix ) / sizeof( suffix[0] ), L".tmp-%lu",
++                              ( unsigned long )GetCurrentThreadId() );
++                    std::wstring cache_tmp = cache_target + suffix;
++                    SetFileAttributesW( cache_tmp.c_str(), FILE_ATTRIBUTE_NORMAL );
++                    if ( CopyFileW( file.source.c_str(), cache_tmp.c_str(), FALSE ) )
++                    {
++                        WIN32_FILE_ATTRIBUTE_DATA tmp_data{};
++                        if ( GetFileAttributesExW( cache_tmp.c_str(), GetFileExInfoStandard, &tmp_data ) &&
++                             ( ( ( UINT64 )tmp_data.nFileSizeHigh << 32 ) | tmp_data.nFileSizeLow ) == file.bytes &&
++                             SetFileAttributesW( cache_tmp.c_str(), FILE_ATTRIBUTE_READONLY ) )
++                        {
++                            SetFileAttributesW( cache_target.c_str(), FILE_ATTRIBUTE_NORMAL );
++                            if ( MoveFileExW( cache_tmp.c_str(), cache_target.c_str(), MOVEFILE_REPLACE_EXISTING ) )
++                                cache_ready = TRUE;
++                        }
++                        if ( !cache_ready )
++                        {
++                            SetFileAttributesW( cache_tmp.c_str(), FILE_ATTRIBUTE_NORMAL );
++                            DeleteFileW( cache_tmp.c_str() );
++                        }
++                    }
++                }
++            }
++            if ( cache_ready && CreateHardLinkW( target.c_str(), cache_target.c_str(), NULL ) )
++            {
++                WIN32_FILE_ATTRIBUTE_DATA data{};
++                if ( !GetFileAttributesExW( target.c_str(), GetFileExInfoStandard, &data ) ||
++                     ( ( ( UINT64 )data.nFileSizeHigh << 32 ) | data.nFileSizeLow ) != file.bytes )
++                    return HRESULT_FROM_WIN32( ERROR_INVALID_DATA );
++                if ( !( data.dwFileAttributes & FILE_ATTRIBUTE_READONLY ) &&
++                     !SetFileAttributesW( target.c_str(), FILE_ATTRIBUTE_READONLY ) )
++                    return HRESULT_FROM_WIN32( GetLastError() );
++                return S_OK;
++            }
++        }
++    }
++    if ( !CopyFileW( file.source.c_str(), target.c_str(), TRUE ) )
++        return HRESULT_FROM_WIN32( GetLastError() );
++    WIN32_FILE_ATTRIBUTE_DATA data{};
++    if ( !GetFileAttributesExW( target.c_str(), GetFileExInfoStandard, &data ) ||
++         ( ( ( UINT64 )data.nFileSizeHigh << 32 ) | data.nFileSizeLow ) != file.bytes )
++        return HRESULT_FROM_WIN32( ERROR_INVALID_DATA );
++    if ( !SetFileAttributesW( target.c_str(), FILE_ATTRIBUTE_READONLY ) )
++        return HRESULT_FROM_WIN32( GetLastError() );
++    return S_OK;
++}
++
+ /* Consumes the independently obtained license on both success and failure.
+  * The internal callback form lets closed, account-free fixtures exercise the
+  * exact projection code without an alternate production licensing provider. */
+@@ -560,6 +714,9 @@ static HRESULT package_mount_create( const content_package &package, package_mou
+                 return HRESULT_FROM_WIN32( GetLastError() );
+             if ( available.QuadPart < plan.bytes )
+                 return HRESULT_FROM_WIN32( ERROR_DISK_FULL );
++            package_mount_mutex cache_lock( package.identifier );
++            std::wstring cache_pkg_dir;
++            package_mount_cache_directory( temporary, package.identifier, cache_pkg_dir );
+             for ( const auto &file : plan.files )
+             {
+                 if ( !right.valid( right.context ) )
+@@ -572,18 +729,8 @@ static HRESULT package_mount_create( const content_package &package, package_mou
+                 std::wstring target = owner.p->directory + L"\\" + file.destination;
+                 if ( target.size() >= MAX_PATH )
+                     return E_INVALIDARG;
+-                DWORD attributes = GetFileAttributesW( file.source.c_str() );
+-                if ( attributes == INVALID_FILE_ATTRIBUTES ||
+-                     ( attributes & ( FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT ) ) )
+-                    return E_ACCESSDENIED;
+-                if ( !CopyFileW( file.source.c_str(), target.c_str(), TRUE ) )
+-                    return HRESULT_FROM_WIN32( GetLastError() );
+-                WIN32_FILE_ATTRIBUTE_DATA data{};
+-                if ( !GetFileAttributesExW( target.c_str(), GetFileExInfoStandard, &data ) ||
+-                     ( ( ( UINT64 )data.nFileSizeHigh << 32 ) | data.nFileSizeLow ) != file.bytes )
+-                    return HRESULT_FROM_WIN32( ERROR_INVALID_DATA );
+-                if ( !SetFileAttributesW( target.c_str(), FILE_ATTRIBUTE_READONLY ) )
+-                    return HRESULT_FROM_WIN32( GetLastError() );
++                if ( FAILED( hr = package_mount_stage_file( cache_pkg_dir, file, target ) ) )
++                    return hr;
+             }
+         }
+         if ( !right.valid( right.context ) || !owner.p->projection.alive() )
+@@ -597,6 +744,8 @@ static HRESULT package_mount_create( const content_package &package, package_mou
+                                    size, NULL, NULL ) )
+             return E_INVALIDARG;
+         owner.p->path.resize( size - 1 );
++        if ( !owner.p->path.empty() && owner.p->path.back() != '\\' )
++            owner.p->path.push_back( '\\' );
+         AcquireSRWLockExclusive( &package_mount_lock );
+         owner.p->next = package_mounts;
+         package_mounts = owner.p;
+@@ -912,7 +1061,8 @@ static HRESULT WINAPI package_mount_async_provider( XAsyncOp op, const XAsyncPro
+ 
+ static HRESULT package_mount_ui_begin( const char *identifier, XAsyncBlock *async )
+ {
+-    if ( !async || !chunks_identifier( identifier ) ) return E_INVALIDARG;
++    if ( !async || !chunks_identifier( identifier ) )
++        return E_INVALIDARG;
+     auto context = new ( std::nothrow ) package_mount_async;
+     if ( !context ) return E_OUTOFMEMORY;
+     memcpy( context->identifier, identifier, sizeof( context->identifier ) );

@@ -1,0 +1,144 @@
+# Starfield (Xbox / Microsoft Store) DLC Fix for Nexus Launcher on Linux
+
+Fixes DLC installation, validation, mounting, and startup loading for Microsoft Store *Starfield: Premium Edition* (`9NCJSXWZTP88`) in Nexus Launcher on Linux, enabling:
+
+- **Constellation Skin Pack** (`9P90BH1ZH2R9` -> `Constellation.esm`)
+- **Shattered Space** (`9N77PDNB7CWZ` -> `ShatteredSpace.esm`)
+- **Terran Armada** (`9MVJ1KSRJQJQ` -> `SFBGS050.esm`, `BlueprintShips-SFBGS050.esm`)
+
+## Tested Environment
+
+- **OS:** CachyOS Linux (kernel `7.3.7-2-cachyos`)
+- **Launcher:** `nexus-launcher-bin` `0.5.1-1` (`/opt/nexus-launcher/resources/app.asar`)
+- **Runtime source:** [`domsvoboda/nexus-xgameruntime`](https://github.com/domsvoboda/nexus-xgameruntime) commit `4443d11`
+- **Pinned Wine XML2 source:** Wine `11.0` (`db11d0f`)
+
+---
+
+## Root Causes & Fixes
+
+Getting all three DLCs to install and load consistently required fixing three separate issues across Nexus Launcher and `xgameruntime.dll`:
+
+### 1. Launcher DLC layout validation (`game-content.js`)
+
+Xbox Store DLC `layout_*.xml` files declare `Destination`-coordinate groups containing `<Prefix>DelocalizedESM\</Prefix>` (while extracted files on disk live under `Data\`, e.g. `Data\ShatteredSpace.esm`), as well as `*.xvd` entries that are omitted after extraction.
+
+Without patching `/opt/nexus-launcher/resources/app.asar` (`dist-electron/main/game-content.js`), Nexus Launcher fails to validate extracted DLC payloads.
+
+**Patch:** [`patches/nexus-launcher-0.5.1-game-content.patch`](patches/nexus-launcher-0.5.1-game-content.patch)
+- Falls back to the `Destination` folder without `layout.prefix` when `coordinate === 'destination'` and `layout.prefix` (`DelocalizedESM\`) is absent on disk.
+- Skips missing groups whose `layout.pattern` ends with `.xvd`.
+
+---
+
+### 2. Runtime DLC enumeration, UAF crash, and layout parsing (`Content.h`)
+
+Once installed, `Starfield.exe` crashed (`EXCEPTION_ACCESS_VIOLATION` inside `Starfield.exe` at `+0x2936366`) or skipped DLCs due to issues in `nexus-xgameruntime`'s `src/System/Package/Content.h`:
+
+1. **`*.xvd` & `DelocalizedESM\` rejection:** `content_layout_files` failed validation on omitted `*.xvd` patterns and required `Prefix` subdirectories even in `CONTENT_LAYOUT_DESTINATION`.
+2. **Dangling pointers returned by `XPackageEnumeratePackages`:** `enumerate_content_packages` freed the temporary `content_snapshot` and reused a stack-local `XPackageDetails` across callbacks, leaving stale string/struct pointers when `Starfield.exe` retained `XPackageDetails` fields after enumeration returned.
+
+**Fix in [`patches/nexus-xgameruntime-starfield-dlc.patch`](patches/nexus-xgameruntime-starfield-dlc.patch) (`src/System/Package/Content.h`):**
+- Skip `.xvd` entries in `content_layout_files`.
+- Add `CONTENT_LAYOUT_DESTINATION` fallback when `prefix` (`DelocalizedESM\`) is absent.
+- Persist `XPackageDetails` strings and structs via `content_intern()` and `content_intern_details()`.
+
+---
+
+### 3. Mount path formatting and 40 GB startup copy race (`Mount.h`)
+
+After discovery and store license acquisition succeeded, `Starfield.exe` exhibited a non-deterministic flip-flop between launches on the exact same save (e.g. `Constellation.esm` loading while `ShatteredSpace.esm` + `SFBGS050.esm` reported missing on one launch, then the opposite on the next launch).
+
+Tracing `XPackageMountWithUiAsync` and filesystem calls revealed why:
+1. `package_mount_collect` needed the same `*.xvd` skip and `destination_relative` fallback as `Content.h`, and `package_mount_create` needed a trailing `\` on `XPackageGetMountPath` results.
+2. **Startup race condition (~40 GB `CopyFileW` bottleneck):** `nexus-launcher` `0.5.1` has no FUSE mount-view broker (`XODUS_DLC_VIEW_PORT`), so `Mount.h` fell back to copying every file with `CopyFileW` from `~/.local/share/xodus-nexus/content/` to `/mnt/games/xodus/.xodus-mounts-XXXXXX/`. Because `Starfield.exe` mounts each of the 3 DLCs twice at boot (6 mounts total), every launch copied **~40 GB** across NVMe drives concurrently with `Starfield.exe`'s initial `Plugins.txt` / `.esm` scan. Whichever DLC finished before Starfield's startup plugin scan loaded; any mount finishing afterwards missed `.esm` loading.
+
+**Fix in [`patches/nexus-xgameruntime-starfield-dlc.patch`](patches/nexus-xgameruntime-starfield-dlc.patch) (`src/System/Package/Mount.h`):**
+- Skip `.xvd` entries and add `CONTENT_LAYOUT_DESTINATION` fallback in `package_mount_collect`.
+- Ensure trailing `\` on `owner.p->path` in `package_mount_create`.
+- Stage a persistent read-only cache under `<parent-of-XODUS_MOUNT_ROOT>/.xodus-dlc-cache/<package-id>/` guarded per-package with `package_mount_mutex` (`Local\XodusDlcCache-<id>`) and hardlink mounts via `CreateHardLinkW` (`package_mount_stage_file`, with `CopyFileW` fallback).
+  - First launch populates `.xodus-dlc-cache` once (~20 GB); duplicate mounts and all subsequent launches hardlink DLCs in ~2-3 seconds total—well before Starfield scans `.esm` plugins.
+
+---
+
+## Repository Contents
+
+- [`artifacts/xgameruntime.dll`](artifacts/xgameruntime.dll) — Prebuilt Win64 Release DLL (`6.4 MiB`, LGPL-2.1) built from `domsvoboda/nexus-xgameruntime` @ `4443d11` + the patch in this repo.
+- [`artifacts/SHA256SUMS`](artifacts/SHA256SUMS) — SHA-256 checksum for `xgameruntime.dll`.
+- [`patches/nexus-xgameruntime-starfield-dlc.patch`](patches/nexus-xgameruntime-starfield-dlc.patch) — Unified git diff for `nexus-xgameruntime` (`Content.h` and `Mount.h`).
+- [`patches/nexus-launcher-0.5.1-game-content.patch`](patches/nexus-launcher-0.5.1-game-content.patch) — Unified diff for `nexus-launcher` `0.5.1` (`dist-electron/main/game-content.js`).
+- [`scripts/install-xgameruntime.sh`](scripts/install-xgameruntime.sh) — Installs `xgameruntime.dll` into the Starfield Wine prefix and ensures `"xgameruntime"="native,builtin"` is set in `user.reg`.
+- [`LICENSE`](LICENSE) — GNU Lesser General Public License v2.1 (matching upstream `nexus-xgameruntime`).
+
+---
+
+## Step-by-Step Setup Guide
+
+### Step 1: Patch Nexus Launcher (`0.5.1-1`) to validate & install the DLCs
+
+> Back up `/opt/nexus-launcher/resources/app.asar` before modifying it.
+
+```bash
+sudo cp /opt/nexus-launcher/resources/app.asar /opt/nexus-launcher/resources/app.asar.bak
+
+mkdir -p ~/src/nexus-app-unpacked
+npx @electron/asar extract /opt/nexus-launcher/resources/app.asar ~/src/nexus-app-unpacked
+
+cd ~/src/nexus-app-unpacked
+patch -p1 < /path/to/starfield-nexus-dlc-fix/patches/nexus-launcher-0.5.1-game-content.patch
+
+npx @electron/asar pack ~/src/nexus-app-unpacked ~/src/app.asar.patched
+sudo cp ~/src/app.asar.patched /opt/nexus-launcher/resources/app.asar
+```
+
+Restart Nexus Launcher and install/validate *Constellation*, *Shattered Space*, and *Terran Armada*. Confirm each DLC directory under `~/.local/share/xodus-nexus/content/23fedb4b519949df62b717e7b4ed9e29/` has `.nexus-content-complete.json`.
+
+### Step 2: Install patched `xgameruntime.dll`
+
+#### Option A: Use the prebuilt artifact
+
+```bash
+chmod +x scripts/install-xgameruntime.sh
+./scripts/install-xgameruntime.sh 5175d08fcae56c8c
+```
+
+*(Replace `5175d08fcae56c8c` if your Starfield compatdata directory under `~/.local/share/xodus-nexus/compatdata/` has a different ID.)*
+
+> **Important:** Do **not** replace files inside `~/.local/share/xodus-nexus/runtimes/`, as Nexus Launcher verifies runtime integrity before launch. Nexus Launcher also strips `WINEDLLOVERRIDES` from the environment, which is why the DLL override must be placed in the prefix's `pfx/user.reg` (`[Software\\Wine\\DllOverrides]` -> `"xgameruntime"="native,builtin"`).
+
+#### Option B: Build `xgameruntime.dll` from source
+
+Requirements: `cmake`, `ninja`, `mingw-w64-gcc`, `widl` (Wine IDL compiler).
+
+1. Clone `nexus-xgameruntime` at `4443d11` and apply the patch:
+   ```bash
+   git clone https://github.com/domsvoboda/nexus-xgameruntime ~/src/nexus-xgameruntime
+   cd ~/src/nexus-xgameruntime
+   git checkout 4443d11
+   git apply /path/to/starfield-nexus-dlc-fix/patches/nexus-xgameruntime-starfield-dlc.patch
+   ```
+2. Provide the pinned Wine `11.0` (`db11d0f`) `libs/xml2` source verified by `cmake/xml2.lock.json`:
+   ```bash
+   git clone --depth 1 --branch wine-11.0 --filter=blob:none --sparse https://gitlab.winehq.org/wine/wine.git ~/src/wine-xml2
+   git -C ~/src/wine-xml2 sparse-checkout set libs/xml2
+   ```
+3. Configure & build:
+   ```bash
+   cmake -S ~/src/nexus-xgameruntime -B ~/src/nexus-xgameruntime/build-win64 -G Ninja \
+     -DCMAKE_BUILD_TYPE=Release \
+     -DCMAKE_TOOLCHAIN_FILE=~/src/nexus-xgameruntime/win64-target.cmake \
+     -DNEXUS_WINE_SOURCE=~/src/wine-xml2
+   cmake --build ~/src/nexus-xgameruntime/build-win64 --target xgameruntime
+   ```
+4. Copy `build-win64/bin/xgameruntime.dll` into your prefix's `pfx/drive_c/windows/system32/xgameruntime.dll` and ensure `"xgameruntime"="native,builtin"` is in `pfx/user.reg`.
+
+---
+
+## Verification
+
+1. **First launch:** If `.xodus-dlc-cache` is not yet populated next to your game library (`/mnt/games/xodus/.xodus-dlc-cache`), the first launch copies the ~20 GB DLC payload once. If any DLC still finishes after Starfield's startup scan on the very first run, close the game and launch once more so all mounts use the instant hardlink cache.
+2. **Save load check:** Loading an existing save requiring `Constellation.esm`, `ShatteredSpace.esm`, `SFBGS050.esm`, and `BlueprintShips-SFBGS050.esm` succeeds with no missing-content warning.
+3. **In-game checks:**
+   - **Constellation:** Check weapon/spacesuit workbench skins (e.g., Constellation Mark I suit / Equinox).
+   - **Shattered Space:** Grav-jump to a non-faction star system without an active encounter to trigger the *Oracle* distress call.
+   - **Terran Armada:** After reaching Akila City in the main story, listen to an SSNN kiosk (e.g., Akila City or Cydonia) until the *Opulence of the Stars* / Nirvana system broadcast triggers **"Attack of the Terran Armada"**.

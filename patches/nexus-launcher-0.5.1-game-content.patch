@@ -1,0 +1,42 @@
+--- a/dist-electron/main/game-content.js
++++ b/dist-electron/main/game-content.js
+@@ -114,12 +114,9 @@
+ function sameLayoutPath(expected, actual) {
+     return expected.length === actual.length && expected.every((part, index) => part.toLowerCase() === actual[index].toLowerCase());
+ }
+-async function layoutPayload(directory, layout, coordinate) {
+-    const leading = coordinate === 'source' ? (layout.source.usable ? layout.source.parts : undefined) : layout.destination;
+-    if (!leading)
+-        return 'missing';
++async function checkPayloadFolder(directory, segments, layout) {
+     let folder = directory;
+-    for (const part of [...leading, ...layout.prefix]) {
++    for (const part of segments) {
+         const matches = (await fs.readdir(folder)).filter(name => name.toLowerCase() === part.toLowerCase());
+         if (!matches.length)
+             return 'missing';
+@@ -139,6 +136,15 @@
+             return 'ok';
+     return 'missing';
+ }
++async function layoutPayload(directory, layout, coordinate) {
++    const leading = coordinate === 'source' ? (layout.source.usable ? layout.source.parts : undefined) : layout.destination;
++    if (!leading)
++        return 'missing';
++    const result = await checkPayloadFolder(directory, [...leading, ...layout.prefix], layout);
++    if (result === 'missing' && coordinate === 'destination' && layout.prefix.length > 0)
++        return checkPayloadFolder(directory, leading, layout);
++    return result;
++}
+ /**
+  * Every declared group must resolve under the same coordinate; groups are never
+  * mixed. Returns the reported failure instead of throwing so that coordinate
+@@ -151,6 +157,8 @@
+             return 'Missing or ambiguous content payload directory.';
+         if (result === 'unsafe')
+             return 'Invalid content payload directory.';
++        if (result === 'missing' && layout.pattern.toLowerCase().endsWith('.xvd'))
++            continue;
+         if (result !== 'ok')
+             return 'A file group declared by the content layout is missing.';
+     }
