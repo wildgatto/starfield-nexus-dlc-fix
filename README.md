@@ -156,3 +156,38 @@ Requirements: `cmake`, `ninja`, `mingw-w64-gcc`, `widl` (Wine IDL compiler).
    - **Constellation:** Check weapon/spacesuit workbench skins (e.g., Constellation Mark I suit / Equinox).
    - **Shattered Space:** Grav-jump to a non-faction star system without an active encounter to trigger the *Oracle* distress call.
    - **Terran Armada:** After reaching Akila City in the main story, listen to an SSNN kiosk (e.g., Akila City or Cydonia) until the *Opulence of the Stars* / Nirvana system broadcast triggers **"Attack of the Terran Armada"**.
+
+---
+
+## Rollback
+
+Make sure Starfield and Nexus Launcher are closed before rolling back. None of these steps touch your saves under `~/.local/share/xodus-nexus/compatdata/<compat-id>/pfx/drive_c/users/steamuser/Documents/My Games/Starfield/Saves/`.
+
+1. **Restore Nexus Launcher (`app.asar`):**
+   ```bash
+   sudo cp /opt/nexus-launcher/resources/app.asar.bak /opt/nexus-launcher/resources/app.asar
+   ```
+   *(Or reinstall the `nexus-launcher-bin` package if you did not keep `app.asar.bak`.)*
+
+2. **Remove the patched `xgameruntime.dll` and Wine DLL override:**
+   *(Replace `5175d08fcae56c8c` with your compatdata ID if different.)*
+   ```bash
+   PFX=~/.local/share/xodus-nexus/compatdata/5175d08fcae56c8c/pfx
+
+   rm -f "${PFX}/drive_c/windows/system32/xgameruntime.dll"
+   sed -i '/^"xgameruntime"="native,builtin"$/d' "${PFX}/user.reg"
+   ```
+   *(If `scripts/install-xgameruntime.sh` created a backup `user.reg.bak.*`, you can alternatively restore that file.)*
+
+3. **Remove `Starfield.ccc`:**
+   ```bash
+   rm -f "${PFX}/drive_c/users/steamuser/Documents/My Games/Starfield/Starfield.ccc"
+   ```
+   *(If you had a prior `Starfield.ccc.bak.*` backup, restore it instead.)*
+
+4. **Optional — Remove the DLC hardlink cache and build/source directories:**
+   ```bash
+   rm -rf /mnt/games/xodus/.xodus-dlc-cache
+   rm -rf ~/src/nexus-app-unpacked ~/src/app.asar.patched ~/src/nexus-xgameruntime ~/src/wine-xml2 ~/src/starfield-nexus-dlc-fix
+   ```
+   *(Removing `.xodus-dlc-cache` frees the ~20 GB staging cache without deleting installed DLC payloads in `~/.local/share/xodus-nexus/content/`.)*
