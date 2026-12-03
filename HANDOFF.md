@@ -54,7 +54,7 @@ Detailed engineering context for maintaining, updating, or upstreaming this fix 
      - Reusing a still-valid `XStoreLicenseHandle` (`XStoreIsLicenseValid == TRUE`) across the duplicate Mount #2 in `Mount.h` (cutting startup mount latency roughly in half without bypassing license verification).
      - Whether newer `nexus-launcher` / `nexus-backend` releases implement `XODUS_DLC_VIEW_PORT` (`MountView.h`), which removes the need for `CopyFileW` / `.xodus-dlc-cache` entirely.
 3. **New Nexus Launcher versions:** Upstream changes to `dist-electron/main/game-content.js` inside `/opt/nexus-launcher/resources/app.asar` may require regenerating `patches/nexus-launcher-0.5.1-game-content.patch` (check `DelocalizedESM` fallback and `*.xvd` handling). If `nexus-launcher` or `nexus-xgameruntime` merges upstream fixes for these layout/intern/mount bugs, this workaround may become partially or wholly obsolete.
-4. **New official Starfield DLCs:** Any newly released official expansion `.esm` should be appended to `configs/Starfield.ccc` in load order if `Plugins.txt` is present.
+4. **New official Starfield DLCs / Creations:** Any newly released official expansion `.esm` (or official Creation `.esm` not managed in `Plugins.txt`) should be appended to `configs/Starfield.ccc` in load order if `Plugins.txt` is present—`Starfield.ccc` may need to be updated depending on which Creations/DLCs a user has installed.
 
 ## Debugging Playbook (Wine / Proton)
 

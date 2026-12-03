@@ -67,7 +67,7 @@ When no Creation mods are installed (`%LOCALAPPDATA%\Starfield\Plugins.txt` does
 
 However, as soon as you download or enable any Creation in-game, Starfield creates `Plugins.txt` containing only your Creations mods. Once `Plugins.txt` exists, `Starfield.exe` loads only hardcoded base masters (`Starfield.esm`, `BlueprintShips-Starfield.esm`, `SFBGS003..047.esm`), plugins starred in `Plugins.txt`, and entries in `Starfield.ccc`—skipping `Constellation.esm`, `ShatteredSpace.esm`, `SFBGS050.esm`, and `BlueprintShips-SFBGS050.esm` even though their `XPackageMountWithUiAsync` mounts succeeded.
 
-**Fix:** [`configs/Starfield.ccc`](configs/Starfield.ccc) placed in `Documents\My Games\Starfield\Starfield.ccc` inside the Wine prefix lists the official base + DLC `.esm` masters so all 4 DLC plugins continue loading cleanly alongside Creations' `Plugins.txt`.
+**Fix:** [`configs/Starfield.ccc`](configs/Starfield.ccc) placed in `Documents\My Games\Starfield\Starfield.ccc` inside the Wine prefix lists the official base + DLC `.esm` masters so all 4 DLC plugins continue loading cleanly alongside Creations' `Plugins.txt`. Note that `Starfield.ccc` may need to be updated depending on which official Creations or future DLCs you have installed (if an official Creation `.esm` isn't listed in `Plugins.txt`, add it to `Starfield.ccc`).
 
 ---
 
