@@ -77,6 +77,7 @@ However, as soon as you download or enable any Creation in-game, Starfield creat
 - [`patches/nexus-xgameruntime-starfield-dlc.patch`](patches/nexus-xgameruntime-starfield-dlc.patch) — Unified git diff for `nexus-xgameruntime` (`Content.h` and `Mount.h`).
 - [`patches/nexus-launcher-0.5.1-game-content.patch`](patches/nexus-launcher-0.5.1-game-content.patch) — Unified diff for `nexus-launcher` `0.5.1` (`dist-electron/main/game-content.js`).
 - [`scripts/install-xgameruntime.sh`](scripts/install-xgameruntime.sh) — Installs `xgameruntime.dll`, ensures `"xgameruntime"="native,builtin"` is set in `user.reg`, and installs `configs/Starfield.ccc`.
+- [`scripts/uninstall-xgameruntime.sh`](scripts/uninstall-xgameruntime.sh) — Removes the prefix `xgameruntime.dll`, `user.reg` override, and `Starfield.ccc` (with optional `--remove-cache` and `--restore-asar` flags).
 - [`LICENSE`](LICENSE) — GNU Lesser General Public License v2.1 (matching upstream `nexus-xgameruntime`).
 
 ---
@@ -161,7 +162,22 @@ Requirements: `cmake`, `ninja`, `mingw-w64-gcc`, `widl` (Wine IDL compiler).
 
 ## Rollback
 
-Make sure Starfield and Nexus Launcher are closed before rolling back. None of these steps touch your saves under `~/.local/share/xodus-nexus/compatdata/<compat-id>/pfx/drive_c/users/steamuser/Documents/My Games/Starfield/Saves/`.
+Make sure Starfield and Nexus Launcher are closed before rolling back. None of these steps touch your saves under `~/.local/share/xodus-nexus/compatdata/<compat-id>/pfx/drive_c/users/steamuser/Documents/My Games/Starfield/Saves/` or installed DLCs under `~/.local/share/xodus-nexus/content/`.
+
+### Option A: Automated script
+
+```bash
+cd ~/src/starfield-nexus-dlc-fix
+chmod +x scripts/uninstall-xgameruntime.sh
+
+# Remove prefix xgameruntime.dll, user.reg override, and Starfield.ccc
+./scripts/uninstall-xgameruntime.sh 5175d08fcae56c8c
+
+# Optional: also delete /mnt/games/xodus/.xodus-dlc-cache and restore app.asar from app.asar.bak
+./scripts/uninstall-xgameruntime.sh 5175d08fcae56c8c --remove-cache --restore-asar
+```
+
+### Option B: Manual rollback
 
 1. **Restore Nexus Launcher (`app.asar`):**
    ```bash
