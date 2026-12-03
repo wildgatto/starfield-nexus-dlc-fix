@@ -80,6 +80,8 @@ However, as soon as you download or enable any Creation in-game, Starfield creat
 - [`patches/nexus-launcher-0.5.1-game-content.patch`](patches/nexus-launcher-0.5.1-game-content.patch) — Unified diff for `nexus-launcher` `0.5.1` (`dist-electron/main/game-content.js`).
 - [`scripts/install-xgameruntime.sh`](scripts/install-xgameruntime.sh) — Installs `xgameruntime.dll`, ensures `"xgameruntime"="native,builtin"` is set in `user.reg`, and installs `configs/Starfield.ccc`.
 - [`scripts/uninstall-xgameruntime.sh`](scripts/uninstall-xgameruntime.sh) — Removes the prefix `xgameruntime.dll`, `user.reg` override, and `Starfield.ccc` (with optional `--remove-cache` and `--restore-asar` flags).
+- [`AGENTS.md`](AGENTS.md) — Operational guardrails and build/verification commands for contributors or coding agents.
+- [`HANDOFF.md`](HANDOFF.md) — Technical deep-dive, verified IDs, known limitations, and debugging playbook for future updates.
 - [`LICENSE`](LICENSE) — GNU Lesser General Public License v2.1 (matching upstream `nexus-xgameruntime`).
 
 ---
