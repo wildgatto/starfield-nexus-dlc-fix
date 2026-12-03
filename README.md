@@ -213,3 +213,23 @@ chmod +x scripts/uninstall-xgameruntime.sh
    rm -rf ~/src/nexus-app-unpacked ~/src/app.asar.patched ~/src/nexus-xgameruntime ~/src/wine-xml2 ~/src/starfield-nexus-dlc-fix
    ```
    *(Removing `.xodus-dlc-cache` frees the ~20 GB staging cache without deleting installed DLC payloads in `~/.local/share/xodus-nexus/content/`.)*
+
+---
+
+## Configuring with Antigravity
+
+If you use [Antigravity](https://antigravity.google/) (`agy`), you can clone this repo and let Antigravity inspect `AGENTS.md`, `HANDOFF.md`, and your local Nexus Launcher paths to apply or adapt the setup for your machine:
+
+```bash
+git clone https://github.com/wildgatto/starfield-nexus-dlc-fix ~/src/starfield-nexus-dlc-fix
+cd ~/src/starfield-nexus-dlc-fix
+```
+
+Then ask Antigravity something like:
+
+> Read `README.md`, `AGENTS.md`, and `HANDOFF.md`, then configure the Starfield DLC fix for my local Nexus Launcher install and Wine compatdata prefix (backing up `app.asar` and `user.reg` first, and checking my `Plugins.txt` / installed Creations before installing `Starfield.ccc`).
+
+Antigravity can also help you:
+- Detect your compatdata prefix ID under `~/.local/share/xodus-nexus/compatdata/`
+- Re-generate `patches/nexus-launcher-0.5.1-game-content.patch` if a newer Nexus Launcher release changes `game-content.js`
+- Rebuild `xgameruntime.dll` from source or update `configs/Starfield.ccc` for your installed Creations and DLCs
