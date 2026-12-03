@@ -55,3 +55,14 @@ PY
         fi
     fi
 fi
+
+CCC_SRC="${REPO_ROOT}/configs/Starfield.ccc"
+CCC_DST_DIR="${PFX_DIR}/drive_c/users/steamuser/Documents/My Games/Starfield"
+if [ -f "$CCC_SRC" ]; then
+    mkdir -p "$CCC_DST_DIR"
+    if [ -f "${CCC_DST_DIR}/Starfield.ccc" ]; then
+        cp "${CCC_DST_DIR}/Starfield.ccc" "${CCC_DST_DIR}/Starfield.ccc.bak.$(date +%s)"
+    fi
+    cp "$CCC_SRC" "${CCC_DST_DIR}/Starfield.ccc"
+    echo "Installed Starfield.ccc -> ${CCC_DST_DIR}/Starfield.ccc"
+fi

@@ -59,15 +59,24 @@ Tracing `XPackageMountWithUiAsync` and filesystem calls revealed why:
 - Stage a persistent read-only cache under `<parent-of-XODUS_MOUNT_ROOT>/.xodus-dlc-cache/<package-id>/` guarded per-package with `package_mount_mutex` (`Local\XodusDlcCache-<id>`) and hardlink mounts via `CreateHardLinkW` (`package_mount_stage_file`, with `CopyFileW` fallback).
   - First launch populates `.xodus-dlc-cache` once (~20 GB); duplicate mounts and all subsequent launches hardlink DLCs in ~2-3 seconds total—well before Starfield scans `.esm` plugins.
 
+### 4. Creations `Plugins.txt` overriding mounted DLC `.esm`s (`Starfield.ccc`)
+
+When no Creation mods are installed (`%LOCALAPPDATA%\Starfield\Plugins.txt` does not exist), `Starfield.exe` auto-loads every `.esm` discovered across `Data\` and mounted `XodusDlcMount-*\Data\` folders.
+
+However, as soon as you download or enable any Creation in-game, Starfield creates `Plugins.txt` containing only your Creations mods. Once `Plugins.txt` exists, `Starfield.exe` loads only hardcoded base masters (`Starfield.esm`, `BlueprintShips-Starfield.esm`, `SFBGS003..047.esm`), plugins starred in `Plugins.txt`, and entries in `Starfield.ccc`—skipping `Constellation.esm`, `ShatteredSpace.esm`, `SFBGS050.esm`, and `BlueprintShips-SFBGS050.esm` even though their `XPackageMountWithUiAsync` mounts succeeded.
+
+**Fix:** [`configs/Starfield.ccc`](configs/Starfield.ccc) placed in `Documents\My Games\Starfield\Starfield.ccc` inside the Wine prefix lists the official base + DLC `.esm` masters so all 4 DLC plugins continue loading cleanly alongside Creations' `Plugins.txt`.
+
 ---
 
 ## Repository Contents
 
 - [`artifacts/xgameruntime.dll`](artifacts/xgameruntime.dll) — Prebuilt Win64 Release DLL (`6.4 MiB`, LGPL-2.1) built from `domsvoboda/nexus-xgameruntime` @ `4443d11` + the patch in this repo.
 - [`artifacts/SHA256SUMS`](artifacts/SHA256SUMS) — SHA-256 checksum for `xgameruntime.dll`.
+- [`configs/Starfield.ccc`](configs/Starfield.ccc) — Official base + DLC master list (`Starfield.esm`, `Constellation.esm`, `ShatteredSpace.esm`, `SFBGS003..047.esm`, `SFBGS050.esm`, `BlueprintShips-SFBGS050.esm`) for `Documents\My Games\Starfield\`.
 - [`patches/nexus-xgameruntime-starfield-dlc.patch`](patches/nexus-xgameruntime-starfield-dlc.patch) — Unified git diff for `nexus-xgameruntime` (`Content.h` and `Mount.h`).
 - [`patches/nexus-launcher-0.5.1-game-content.patch`](patches/nexus-launcher-0.5.1-game-content.patch) — Unified diff for `nexus-launcher` `0.5.1` (`dist-electron/main/game-content.js`).
-- [`scripts/install-xgameruntime.sh`](scripts/install-xgameruntime.sh) — Installs `xgameruntime.dll` into the Starfield Wine prefix and ensures `"xgameruntime"="native,builtin"` is set in `user.reg`.
+- [`scripts/install-xgameruntime.sh`](scripts/install-xgameruntime.sh) — Installs `xgameruntime.dll`, ensures `"xgameruntime"="native,builtin"` is set in `user.reg`, and installs `configs/Starfield.ccc`.
 - [`LICENSE`](LICENSE) — GNU Lesser General Public License v2.1 (matching upstream `nexus-xgameruntime`).
 
 ---
@@ -130,7 +139,7 @@ Requirements: `cmake`, `ninja`, `mingw-w64-gcc`, `widl` (Wine IDL compiler).
      -DNEXUS_WINE_SOURCE=~/src/wine-xml2
    cmake --build ~/src/nexus-xgameruntime/build-win64 --target xgameruntime
    ```
-4. Copy `build-win64/bin/xgameruntime.dll` into your prefix's `pfx/drive_c/windows/system32/xgameruntime.dll` and ensure `"xgameruntime"="native,builtin"` is in `pfx/user.reg`.
+4. Copy `build-win64/bin/xgameruntime.dll` into your prefix's `pfx/drive_c/windows/system32/xgameruntime.dll`, ensure `"xgameruntime"="native,builtin"` is in `pfx/user.reg`, and copy `configs/Starfield.ccc` into `pfx/drive_c/users/steamuser/Documents/My Games/Starfield/Starfield.ccc`.
 
 ---
 
