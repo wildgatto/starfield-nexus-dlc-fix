@@ -162,6 +162,8 @@ Requirements: `cmake`, `ninja`, `mingw-w64-gcc`, `widl` (Wine IDL compiler).
    - **Shattered Space:** Grav-jump to a non-faction star system without an active encounter to trigger the *Oracle* distress call.
    - **Terran Armada:** After reaching Akila City in the main story, listen to an SSNN kiosk (e.g., Akila City or Cydonia) until the *Opulence of the Stars* / Nirvana system broadcast triggers **"Attack of the Terran Armada"**.
 
+   ![Shattered Space "What Remains" quest running in-game](assets/shattered-space-working.jpg)
+
 ---
 
 ## Rollback
