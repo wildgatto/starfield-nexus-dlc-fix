@@ -30,7 +30,6 @@ Without patching `/opt/nexus-launcher/resources/app.asar` (`dist-electron/main/g
 **Patch:** [`patches/nexus-launcher-0.5.1-game-content.patch`](patches/nexus-launcher-0.5.1-game-content.patch)
 - Falls back to the `Destination` folder without `layout.prefix` when `coordinate === 'destination'` and `layout.prefix` (`DelocalizedESM\`) is absent on disk.
 - Skips missing groups whose `layout.pattern` ends with `.xvd`.
-- Pre-warms `<parent-of-game.path>/.xodus-dlc-cache/<productId>/` in `complete(game, pkg)` after DLC install or repair so the first launch uses instant hardlinks instead of copying ~20 GB during startup.
 
 > **Upstream Issue:** Tracked in [`domsvoboda/nexus-launcher#517`](https://github.com/domsvoboda/nexus-launcher/issues/517).
 
@@ -223,26 +222,18 @@ Once installed, `Starfield.exe` crashed (`EXCEPTION_ACCESS_VIOLATION` inside `St
 
 ---
 
-### 3. Mount path formatting and 40 GB startup copy race (`Mount.h`)
+### 3. Mount path formatting and FUSE projection (`Mount.h` & `xodus-cli`)
 
-After discovery and store license acquisition succeeded, `Starfield.exe` exhibited a non-deterministic flip-flop between launches on the exact same save (e.g. `Constellation.esm` loading while `ShatteredSpace.esm` + `SFBGS050.esm` reported missing on one launch, then the opposite on the next launch).
-
-Tracing `XPackageMountWithUiAsync` and filesystem calls revealed why:
+Tracing `XPackageMountWithUiAsync` and filesystem calls revealed two issues:
 1. `package_mount_collect` needed the same `*.xvd` skip and `destination_relative` fallback as `Content.h`, and `package_mount_create` needed a trailing `\` on `XPackageGetMountPath` results.
-2. **Startup race condition (~40 GB `CopyFileW` bottleneck):** `nexus-launcher` `0.5.1` does not activate the FUSE mount-view broker (`XODUS_DLC_VIEW_PORT`), so `Mount.h` fell back to copying every file with `CopyFileW` from `~/.local/share/xodus-nexus/content/` to `/mnt/games/xodus/.xodus-mounts-XXXXXX/`. Because `Starfield.exe` mounts each of the 3 DLCs twice at boot (6 mounts total), every launch copied **~40 GB** across NVMe drives concurrently with `Starfield.exe`'s initial `Plugins.txt` / `.esm` scan. Whichever DLC finished before Starfield's startup plugin scan loaded; any mount finishing afterwards missed `.esm` loading.
+2. **FUSE projection (`XODUS_DLC_VIEW_PORT`):** `nexus-launcher-bin` `0.5.1-1` already sets `XODUS_CONTENT_ROOTS` in `dist-electron/main/index.js`, and `nexus-xgameruntime` (`MountView.h`) + `nexus-backend` (`xodus-dlc-projection-host` / `DlcViewHost`) already implement the FUSE mount-view broker. However, `0.5.1-1` shipped with `xodus-cli` `0.2.16` (which predates `DlcViewHost`), causing `Mount.h` to fall back to `CopyFileW`.
 
-**Fix in [`patches/nexus-xgameruntime-starfield-dlc.patch`](patches/nexus-xgameruntime-starfield-dlc.patch) (`src/System/Package/Mount.h`):**
-- Skip `.xvd` entries and add `CONTENT_LAYOUT_DESTINATION` fallback in `package_mount_collect`.
-- Ensure trailing `\` on `owner.p->path` in `package_mount_create`.
-- Stage a persistent read-only cache under `<parent-of-XODUS_MOUNT_ROOT>/.xodus-dlc-cache/<package-id>/` guarded per-package with `package_mount_mutex` (`Local\XodusDlcCache-<id>`) and hardlink mounts via `CreateHardLinkW` (`package_mount_stage_file`, with `CopyFileW` fallback).
-  - First launch populates `.xodus-dlc-cache` once (~20 GB); duplicate mounts and all subsequent launches hardlink DLCs in ~2-3 seconds total—well before Starfield scans `.esm` plugins.
-- To avoid a cold-cache race on the first launch after installing or repairing DLCs in Nexus Launcher, [`patches/nexus-launcher-0.5.1-game-content.patch`](patches/nexus-launcher-0.5.1-game-content.patch) also pre-warms `.xodus-dlc-cache/<productId>/` in `complete(game, pkg)` (or you can run [`scripts/warm-dlc-cache.sh`](scripts/warm-dlc-cache.sh) manually).
-
-> **Why FUSE (`XODUS_DLC_VIEW_PORT`) isn't active on CachyOS (`nexus-launcher-bin` `0.5.1-1`):**
-> - Tested on CachyOS Linux with `nexus-launcher-bin` `0.5.1-1` (`/opt/nexus-launcher/resources/app.asar`) and `/dev/fuse` + `/usr/bin/fusermount3` present.
-> - `nexus-xgameruntime` (`MountView.h`) and `nexus-backend` (`xodus-dlc-projection-host` + `DlcViewHost` in `xodus-cli` `0.2.18`) already implement the `XODUS_DLC_VIEW_PORT` FUSE projection broker.
-> - However, `nexus-launcher-bin` `0.5.1-1` (the latest upstream `v0.5.1` release) bundles `xodus-cli` `0.2.16` under `~/.config/xodus-nexus/xodus-backends/releases/`, which predates `DlcViewHost` (`__dlc-view-host` is not present in the binary).
-> - Even when `xodus-cli` `0.2.18` is compiled from `nexus-backend` and substituted in place of `0.2.16` (confirmed via `strings` that `0.2.18` ran without being overwritten), `nexus-launcher-bin` `0.5.1-1` does not set `XODUS_CONTENT_ROOTS` in `xodus-cli`'s environment, causing `DlcViewHost::start` to return `Ok(None)` and skip FUSE mounting. Until `nexus-launcher` passes `XODUS_CONTENT_ROOTS` and ships a newer `xodus-cli`, the `.xodus-dlc-cache` pre-warm workaround is required.
+**Fix:**
+- **In [`patches/nexus-xgameruntime-starfield-dlc.patch`](patches/nexus-xgameruntime-starfield-dlc.patch) (`src/System/Package/Mount.h`):**
+  - Skip `.xvd` entries and add `CONTENT_LAYOUT_DESTINATION` fallback in `package_mount_collect`.
+  - Ensure trailing `\` on `owner.p->path` in `package_mount_create`.
+- **In `xodus-cli` (`0.2.18` from `nexus-backend` `315cd8b`):**
+  - Replacing the bundled `0.2.16` `xodus-cli` binary under `~/.config/xodus-nexus/xodus-backends/releases/` with `xodus-cli` `0.2.18` activates `__dlc-view-host` and mounts `xodus-dlc-projection` over FUSE (`/dev/fuse` + `/usr/bin/fusermount3`) with zero file copying.
 
 ### 4. Creations `Plugins.txt` overriding mounted DLC `.esm`s (`Starfield.ccc`)
 
@@ -263,7 +254,6 @@ However, as soon as you download or enable any Creation in-game, Starfield creat
 - [`patches/nexus-launcher-0.5.1-game-content.patch`](patches/nexus-launcher-0.5.1-game-content.patch) — Unified diff for `nexus-launcher` `0.5.1` (`dist-electron/main/game-content.js`).
 - [`scripts/install-xgameruntime.sh`](scripts/install-xgameruntime.sh) — Installs `xgameruntime.dll`, ensures `"xgameruntime"="native,builtin"` is set in `user.reg`, and installs `configs/Starfield.ccc`.
 - [`scripts/uninstall-xgameruntime.sh`](scripts/uninstall-xgameruntime.sh) — Removes the prefix `xgameruntime.dll`, `user.reg` override, and `Starfield.ccc` (with optional `--remove-cache` and `--restore-asar` flags).
-- [`scripts/warm-dlc-cache.sh`](scripts/warm-dlc-cache.sh) — Pre-populates `.xodus-dlc-cache` from extracted DLC content (useful after a DLC install/repair if not using the launcher patch).
 - [`AGENTS.md`](AGENTS.md) — Operational guardrails and build/verification commands for contributors or coding agents.
 - [`HANDOFF.md`](HANDOFF.md) — Technical deep-dive, verified IDs, known limitations, and debugging playbook for future updates.
 - [`LICENSE`](LICENSE) — GNU Lesser General Public License v2.1 (matching upstream `nexus-xgameruntime`).

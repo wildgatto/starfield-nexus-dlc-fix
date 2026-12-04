@@ -40,20 +40,3 @@
          if (result !== 'ok')
              return 'A file group declared by the content layout is missing.';
      }
-+    @@ -440,4 +448,16 @@
-+             const temporary = path.join(directory, markerName + '.' + randomUUID() + '.tmp');
-+             await fs.writeFile(temporary, JSON.stringify({ schema: 1, productId: pkg.productId, contentId: pkg.contentId, parent: game.storeId, name: content.name, version: content.version }), { mode: 0o600, flag: 'wx' });
-+             await fs.rename(temporary, path.join(directory, markerName));
-++        try {
-++            const cacheDir = path.join(path.dirname(game.path), '.xodus-dlc-cache', pkg.productId);
-++            await fs.mkdir(cacheDir, { recursive: true });
-++            for (const entry of await fs.readdir(directory)) {
-++                if (entry.startsWith('.nexus-') || entry.startsWith('.xodus-'))
-++                    continue;
-++                await fs.cp(path.join(directory, entry), path.join(cacheDir, entry), { recursive: true, force: true });
-++            }
-++        }
-++        catch {
-++            // Best-effort cache warm-up; Mount.h will populate on demand if needed.
-++        }
-+         }
