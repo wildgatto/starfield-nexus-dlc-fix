@@ -31,6 +31,180 @@ Without patching `/opt/nexus-launcher/resources/app.asar` (`dist-electron/main/g
 - Falls back to the `Destination` folder without `layout.prefix` when `coordinate === 'destination'` and `layout.prefix` (`DelocalizedESM\`) is absent on disk.
 - Skips missing groups whose `layout.pattern` ends with `.xvd`.
 
+> **Upstream Issue:** Tracked in [`domsvoboda/nexus-launcher#517`](https://github.com/domsvoboda/nexus-launcher/issues/517).
+
+<details>
+<summary>Original <code>layout_*.xml</code> files and extracted directory paths for each DLC</summary>
+
+In all three extracted DLC directories, **`.esm` files are placed directly under `Data/`** (there is no `DelocalizedESM/` subdirectory) and **no `.xvd` files are present** on disk.
+
+#### Constellation Skin Pack (`9P90BH1ZH2R9`)
+
+- **Layout file:** `layout_ffcf43f1-9b69-a585-9e6c-944cae8ae935.xml`
+
+```xml
+<Package>
+  <Chunk Id="1000" Marker="Launch">
+    <FileGroup DestinationPath="." SourcePath="." Include="*.*" />
+    <FileGroup DestinationPath=".\Config\Images" SourcePath=".\Config\Images" Include="*.*" />
+    <FileGroup DestinationPath=".\Data" SourcePath=".\Data" Include="*.*" />
+  </Chunk>
+</Package>
+```
+
+- **Extracted paths (relative to DLC root):**
+
+```text
+appxmanifest.xml
+Config/Images/Logo150x150.png
+Config/Images/Logo44x44.png
+Config/Images/Logo480x480.png
+Config/Images/LogoStore100x100.png
+Config/Images/SplashScreen1920x1080.png
+Data/Constellation - Localization.ba2
+Data/Constellation - Textures.ba2
+Data/Constellation.esm
+layout_ffcf43f1-9b69-a585-9e6c-944cae8ae935.xml
+MicrosoftGame.config
+```
+
+#### Shattered Space (`9N77PDNB7CWZ`)
+
+- **Layout file:** `layout_79c982f9-9049-0f59-6f8f-e837f4b612bb.xml`
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Packaging mapfile for Genesis ShatteredSpace: PC -->
+<Package>
+       <!-- Shattered Space Content -->
+    <Chunk Id="1001" Tags="OmitFromDisc">
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="DelocalizedESM\ShatteredSpace*.esm"/>
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="ShatteredSpace - Main*.ba2"/>
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="ShatteredSpace - Textures*.ba2"/>
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="ShatteredSpace - Voices_en*.ba2"/>
+    </Chunk>
+     <!-- Localized content: French -->
+    <Chunk Id="1030" Languages="fr-CA;fr-FR;fr-BE;fr-CH" Tags="OmitFromDisc">
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="ShatteredSpace - Voices_fr*.ba2"/>
+    </Chunk>
+
+    <!-- Localized content: German -->
+    <Chunk Id="1031" Languages="de-AT;de-DE;de-CH" Tags="OmitFromDisc">
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="ShatteredSpace - Voices_de*.ba2"/>
+    </Chunk>
+
+    <!-- Localized content: Japanese -->
+    <Chunk Id="1032" Languages="ja-JP" Tags="OmitFromDisc">
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="ShatteredSpace - Voices_ja*.ba2"/>
+    </Chunk>
+
+    <!-- Localized content: Spanish -->
+    <Chunk Id="1033" Languages="es-AR;es-CL;es-CO;es-ES;es-MX" Tags="OmitFromDisc">
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="ShatteredSpace - Voices_es*.ba2"/>
+    </Chunk>
+
+      <!-- Launch chunk -->
+    <Chunk Id="1002" Marker="Launch">
+        <FileGroup SourcePath="." DestinationPath="." Include="*.Config"/>
+        <FileGroup SourcePath=".\Config\Images\" DestinationPath=".\Config\Images\" Include="*.png"/>
+        <FileGroup SourcePath="." DestinationPath="." Include="*.xvd"/>
+    </Chunk>
+
+</Package>
+```
+
+- **Extracted paths (relative to DLC root):**
+
+```text
+appxmanifest.xml
+Config/Images/Logo150x150.png
+Config/Images/Logo44x44.png
+Config/Images/Logo480x480.png
+Config/Images/LogoStore100x100.png
+Config/Images/SplashScreen1920x1080.png
+Data/ShatteredSpace - Main01.ba2
+Data/ShatteredSpace - Main02.ba2
+Data/ShatteredSpace - Textures.ba2
+Data/ShatteredSpace - Voices_de.ba2
+Data/ShatteredSpace - Voices_en.ba2
+Data/ShatteredSpace - Voices_es.ba2
+Data/ShatteredSpace - Voices_fr.ba2
+Data/ShatteredSpace - Voices_ja.ba2
+Data/ShatteredSpace.esm
+layout_79c982f9-9049-0f59-6f8f-e837f4b612bb.xml
+MicrosoftGame.config
+```
+
+#### Terran Armada (`9MVJ1KSRJQJQ`)
+
+- **Layout file:** `layout_22ffc7b7-57fc-e37d-685f-180cd1ce1bd0.xml`
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Packaging mapfile for Genesis Terran Armada (SFBGS050): PC -->
+<Package>
+       <!-- Terran Armada Content -->
+    <Chunk Id="1001" Tags="OmitFromDisc">
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="DelocalizedESM\SFBGS050*.esm"/>
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="DelocalizedESM\BlueprintShips-SFBGS050*.esm"/>
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="SFBGS050 - Main*.ba2"/>
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="SFBGS050 - Textures*.ba2"/>
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="SFBGS050 - Voices_en*.ba2"/>
+    </Chunk>
+     <!-- Localized content: French -->
+    <Chunk Id="1030" Languages="fr-CA;fr-FR;fr-BE;fr-CH" Tags="OmitFromDisc">
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="SFBGS050 - Voices_fr*.ba2"/>
+    </Chunk>
+
+    <!-- Localized content: German -->
+    <Chunk Id="1031" Languages="de-AT;de-DE;de-CH" Tags="OmitFromDisc">
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="SFBGS050 - Voices_de*.ba2"/>
+    </Chunk>
+
+    <!-- Localized content: Japanese -->
+    <Chunk Id="1032" Languages="ja-JP" Tags="OmitFromDisc">
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="SFBGS050 - Voices_ja*.ba2"/>
+    </Chunk>
+
+    <!-- Localized content: Spanish -->
+    <Chunk Id="1033" Languages="es-AR;es-CL;es-CO;es-ES;es-MX" Tags="OmitFromDisc">
+        <FileGroup SourcePath=".\" DestinationPath=".\Data" Include="SFBGS050 - Voices_es*.ba2"/>
+    </Chunk>
+
+      <!-- Launch chunk -->
+    <Chunk Id="1002" Marker="Launch">
+        <FileGroup SourcePath="." DestinationPath="." Include="*.Config"/>
+        <FileGroup SourcePath=".\Config\Images\" DestinationPath=".\Config\Images\" Include="*.png"/>
+        <FileGroup SourcePath="." DestinationPath="." Include="*.xvd"/>
+    </Chunk>
+
+</Package>
+```
+
+- **Extracted paths (relative to DLC root):**
+
+```text
+appxmanifest.xml
+Config/Images/Logo150x150.png
+Config/Images/Logo44x44.png
+Config/Images/Logo480x480.png
+Config/Images/LogoStore100x100.png
+Config/Images/SplashScreen1920x1080.png
+Data/BlueprintShips-SFBGS050.esm
+Data/SFBGS050 - Main.ba2
+Data/SFBGS050 - Textures.ba2
+Data/SFBGS050 - Voices_de.ba2
+Data/SFBGS050 - Voices_en.ba2
+Data/SFBGS050 - Voices_es.ba2
+Data/SFBGS050 - Voices_fr.ba2
+Data/SFBGS050 - Voices_ja.ba2
+Data/SFBGS050.esm
+layout_22ffc7b7-57fc-e37d-685f-180cd1ce1bd0.xml
+MicrosoftGame.config
+```
+
+</details>
+
 ---
 
 ### 2. Runtime DLC enumeration, UAF crash, and layout parsing (`Content.h`)
