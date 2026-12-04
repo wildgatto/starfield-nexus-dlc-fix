@@ -30,6 +30,7 @@ Without patching `/opt/nexus-launcher/resources/app.asar` (`dist-electron/main/g
 **Patch:** [`patches/nexus-launcher-0.5.1-game-content.patch`](patches/nexus-launcher-0.5.1-game-content.patch)
 - Falls back to the `Destination` folder without `layout.prefix` when `coordinate === 'destination'` and `layout.prefix` (`DelocalizedESM\`) is absent on disk.
 - Skips missing groups whose `layout.pattern` ends with `.xvd`.
+- Pre-warms `<parent-of-game.path>/.xodus-dlc-cache/<productId>/` in `complete(game, pkg)` after DLC install or repair so the first launch uses instant hardlinks instead of copying ~20 GB during startup.
 
 > **Upstream Issue:** Tracked in [`domsvoboda/nexus-launcher#517`](https://github.com/domsvoboda/nexus-launcher/issues/517).
 
@@ -255,6 +256,7 @@ However, as soon as you download or enable any Creation in-game, Starfield creat
 - [`patches/nexus-launcher-0.5.1-game-content.patch`](patches/nexus-launcher-0.5.1-game-content.patch) — Unified diff for `nexus-launcher` `0.5.1` (`dist-electron/main/game-content.js`).
 - [`scripts/install-xgameruntime.sh`](scripts/install-xgameruntime.sh) — Installs `xgameruntime.dll`, ensures `"xgameruntime"="native,builtin"` is set in `user.reg`, and installs `configs/Starfield.ccc`.
 - [`scripts/uninstall-xgameruntime.sh`](scripts/uninstall-xgameruntime.sh) — Removes the prefix `xgameruntime.dll`, `user.reg` override, and `Starfield.ccc` (with optional `--remove-cache` and `--restore-asar` flags).
+- [`scripts/warm-dlc-cache.sh`](scripts/warm-dlc-cache.sh) — Pre-populates `.xodus-dlc-cache` from extracted DLC content (useful after a DLC install/repair if not using the launcher patch).
 - [`AGENTS.md`](AGENTS.md) — Operational guardrails and build/verification commands for contributors or coding agents.
 - [`HANDOFF.md`](HANDOFF.md) — Technical deep-dive, verified IDs, known limitations, and debugging playbook for future updates.
 - [`LICENSE`](LICENSE) — GNU Lesser General Public License v2.1 (matching upstream `nexus-xgameruntime`).
