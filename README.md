@@ -33,6 +33,7 @@ Without patching `/opt/nexus-launcher/resources/app.asar` (`dist-electron/main/g
 
 > **Upstream Issue:** Tracked in [`domsvoboda/nexus-launcher#517`](https://github.com/domsvoboda/nexus-launcher/issues/517).
 
+<a id="original-dlc-layouts"></a>
 <details>
 <summary>Original <code>layout_*.xml</code> files and extracted directory paths for each DLC</summary>
 
