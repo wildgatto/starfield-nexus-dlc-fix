@@ -229,7 +229,7 @@ After discovery and store license acquisition succeeded, `Starfield.exe` exhibit
 
 Tracing `XPackageMountWithUiAsync` and filesystem calls revealed why:
 1. `package_mount_collect` needed the same `*.xvd` skip and `destination_relative` fallback as `Content.h`, and `package_mount_create` needed a trailing `\` on `XPackageGetMountPath` results.
-2. **Startup race condition (~40 GB `CopyFileW` bottleneck):** `nexus-launcher` `0.5.1` has no FUSE mount-view broker (`XODUS_DLC_VIEW_PORT`), so `Mount.h` fell back to copying every file with `CopyFileW` from `~/.local/share/xodus-nexus/content/` to `/mnt/games/xodus/.xodus-mounts-XXXXXX/`. Because `Starfield.exe` mounts each of the 3 DLCs twice at boot (6 mounts total), every launch copied **~40 GB** across NVMe drives concurrently with `Starfield.exe`'s initial `Plugins.txt` / `.esm` scan. Whichever DLC finished before Starfield's startup plugin scan loaded; any mount finishing afterwards missed `.esm` loading.
+2. **Startup race condition (~40 GB `CopyFileW` bottleneck):** 
 
 **Fix in [`patches/nexus-xgameruntime-starfield-dlc.patch`](patches/nexus-xgameruntime-starfield-dlc.patch) (`src/System/Package/Mount.h`):**
 - Skip `.xvd` entries and add `CONTENT_LAYOUT_DESTINATION` fallback in `package_mount_collect`.
